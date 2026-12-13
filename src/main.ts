@@ -18,6 +18,7 @@ function localizeAccountAlias(alias: string | null | undefined): string {
   return clean === "已登录账号" ? t("已登录账号") : (alias ?? "");
 }
 import "./styles.css";
+import "./apple-ui.css";
 import type {
   AccountKey,
   AccountRecord,
@@ -12168,16 +12169,16 @@ function render(): void {
       root.innerHTML = `
         <div class="mobile-shell mobile-im-shell wx-mobile">
           <div class="mobile-im-body">${mobileBodyHtml}</div>
-          <nav class="mobile-bottom-nav" aria-label="${tHtml("主导航")}">
-            <button class="mobile-nav-item ${mobileTab === "messages" ? "active" : ""}" data-mobile-tab="messages" type="button">
+          <nav class="mobile-bottom-nav" role="tablist" aria-label="${tHtml("主导航")}">
+            <button class="mobile-nav-item ${mobileTab === "messages" ? "active" : ""}" role="tab" aria-selected="${mobileTab === "messages" ? "true" : "false"}" data-mobile-tab="messages" type="button">
               <span class="mobile-nav-icon">${ICON_CHAT_BUBBLE}${unreadTotal > 0 ? renderUnreadBadgeHtml(unreadTotal, "wx-unread-badge mobile-nav-badge") : anyGroupNeedsAuth ? `<span class="warn-dot" aria-hidden="true"></span>` : ""}</span>
               <span class="mobile-nav-label">${tHtml("消息")}</span>
             </button>
-            <button class="mobile-nav-item ${mobileTab === "contacts" ? "active" : ""}" data-mobile-tab="contacts" type="button">
+            <button class="mobile-nav-item ${mobileTab === "contacts" ? "active" : ""}" role="tab" aria-selected="${mobileTab === "contacts" ? "true" : "false"}" data-mobile-tab="contacts" type="button">
               <span class="mobile-nav-icon">${ICON_CONTACTS}</span>
               <span class="mobile-nav-label">${tHtml("联系人")}</span>
             </button>
-            <button class="mobile-nav-item ${mobileTab === "me" ? "active" : ""}" data-mobile-tab="me" type="button">
+            <button class="mobile-nav-item ${mobileTab === "me" ? "active" : ""}" role="tab" aria-selected="${mobileTab === "me" ? "true" : "false"}" data-mobile-tab="me" type="button">
               <span class="mobile-nav-icon">${ICON_ME}${hasAppUpdate ? `<span class="update-dot" aria-hidden="true"></span>` : ""}</span>
               <span class="mobile-nav-label">${tHtml("我")}</span>
             </button>
@@ -12808,11 +12809,21 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     btn.addEventListener("click", () => {
       const next = btn.dataset.mobileTab as MobileTab | undefined;
       if (!next || mobileTab === next) return;
+      const prev = mobileTab;
       mobileTab = next;
       mobileQuickMenuOpen = false;
       mobileGroupToolsOpen = false;
       mobileGroupListOpen = true;
       render();
+      // 标签切换动效：按标签顺序决定滑入方向（仅外观，不影响任何状态）
+      const order: MobileTab[] = ["messages", "contacts", "me"];
+      const dir = order.indexOf(next) > order.indexOf(prev) ? "next" : "prev";
+      const body = document.querySelector<HTMLElement>(".mobile-im-body");
+      if (body) {
+        body.classList.remove("ad-tab-enter-next", "ad-tab-enter-prev");
+        void body.offsetWidth;
+        body.classList.add(dir === "next" ? "ad-tab-enter-next" : "ad-tab-enter-prev");
+      }
     });
   });
 

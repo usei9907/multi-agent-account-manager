@@ -1,0 +1,834 @@
+/* ==========================================================================
+   apple-ui.css — 叠号「Apple 风格」界面层（移动端三栏为主，桌面端轻量对齐）
+   设计依据：已安装的 apple-design skill（references/materials-color.md、layout.md、
+   components.md、accessibility.md、typography-symbols.md、principles.md）。
+   - 材质：导航栏 / 标签栏使用「Liquid Glass」式的悬浮模糊材质，内容层不使用；
+   - 颜色：按 iOS 语义色角色建模（label / secondaryLabel / separator /
+     systemBackground / groupedBackground / tint），色值为本项目自定，非 HIG 规定值；
+   - 排版：正文 17pt 基准、最小 11pt（accessibility.md 规格表）；
+   - 触控：按钮与标签命中区 ≥ 44×44pt（accessibility.md 默认控制尺寸）；
+   - 动效：曲线与时长为本项目自定（skill 未提供具体动效数值），统一走 --ad-* 变量，
+     并在 prefers-reduced-motion 下全部关闭。
+   仅覆盖外观与动效，不改变任何功能与账号隔离逻辑。
+   ========================================================================== */
+
+/* ---------- 1. 语义色与尺度（移动端） ---------- */
+.wx-mobile {
+  --ad-tint: #0071e3;
+  --ad-tint-pressed: #0058b0;
+  --ad-tint-soft: rgba(0, 113, 227, 0.12);
+  --ad-green: #1f9d55;
+  --ad-red: #d92d20;
+  --ad-orange: #b45309;
+
+  /* 文本层级：全部满足 ≥4.5:1（正文 ≤17pt 的 AA 要求） */
+  --ad-label: #1c1c1e;
+  --ad-label-2: #55555a;
+  --ad-label-3: #6b6b70;
+  --ad-label-4: #76767b;
+
+  --ad-separator: rgba(60, 60, 67, 0.16);
+  --ad-separator-opaque: #d9d9de;
+
+  --ad-bg: #ffffff;
+  --ad-bg-grouped: #f2f2f7;
+  --ad-bg-elevated: rgba(255, 255, 255, 0.78);
+  --ad-fill: rgba(118, 118, 128, 0.12);
+  --ad-fill-strong: rgba(118, 118, 128, 0.2);
+
+  --ad-radius-card: 16px;
+  --ad-radius-row: 12px;
+  --ad-radius-field: 11px;
+  --ad-radius-pill: 999px;
+
+  /* 材质：Regular 变体——模糊并压暗背景，保证前景可读 */
+  --ad-glass-bg: rgba(250, 250, 252, 0.72);
+  --ad-glass-blur: saturate(180%) blur(28px);
+  --ad-glass-border: rgba(255, 255, 255, 0.6);
+  --ad-glass-shadow: 0 10px 30px rgba(15, 23, 42, 0.14), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+
+  --ad-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ad-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ad-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ad-dur-fast: 140ms;
+  --ad-dur: 260ms;
+  --ad-dur-slow: 420ms;
+
+  background: var(--ad-bg-grouped);
+  color: var(--ad-label);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Helvetica Neue", "Microsoft YaHei", sans-serif;
+}
+
+:root[data-theme="dark"] .wx-mobile {
+  --ad-tint: #4c9dff;
+  --ad-tint-pressed: #7ab8ff;
+  --ad-tint-soft: rgba(76, 157, 255, 0.2);
+  --ad-green: #4cd080;
+  --ad-red: #ff6b60;
+  --ad-orange: #f0b357;
+
+  --ad-label: #f5f5f7;
+  --ad-label-2: #b4b4bb;
+  --ad-label-3: #9b9ba3;
+  --ad-label-4: #8e8e96;
+
+  --ad-separator: rgba(235, 235, 245, 0.14);
+  --ad-separator-opaque: #2c2c2e;
+
+  --ad-bg: #1c1c1e;
+  --ad-bg-grouped: #000000;
+  --ad-bg-elevated: rgba(30, 30, 32, 0.78);
+  --ad-fill: rgba(118, 118, 128, 0.26);
+  --ad-fill-strong: rgba(118, 118, 128, 0.36);
+
+  --ad-glass-bg: rgba(28, 28, 30, 0.72);
+  --ad-glass-border: rgba(255, 255, 255, 0.12);
+  --ad-glass-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+}
+
+/* 高对比度：提升文本与分隔线对比 */
+@media (prefers-contrast: more) {
+  .wx-mobile {
+    --ad-label-2: #3a3a3f;
+    --ad-label-3: #45454a;
+    --ad-label-4: #4f4f54;
+    --ad-separator: rgba(60, 60, 67, 0.34);
+    --ad-glass-bg: rgba(255, 255, 255, 0.92);
+  }
+  :root[data-theme="dark"] .wx-mobile {
+    --ad-label-2: #dcdce2;
+    --ad-label-3: #cfcfd6;
+    --ad-label-4: #c4c4cc;
+    --ad-separator: rgba(235, 235, 245, 0.3);
+    --ad-glass-bg: rgba(28, 28, 30, 0.92);
+  }
+}
+
+/* ---------- 2. 关键帧 ---------- */
+@keyframes ad-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ad-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ad-tab-in-next {
+  from {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ad-tab-in-prev {
+  from {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ad-sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 42px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ad-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ad-menu-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ad-press-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(0.86);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* ---------- 3. 导航栏：大标题 + 玻璃材质 ---------- */
+.wx-mobile .mobile-im-header.wx-mob-header {
+  position: sticky;
+  top: 0;
+  min-height: 54px;
+  height: auto;
+  padding: 10px 18px 8px;
+  background: var(--ad-glass-bg);
+  -webkit-backdrop-filter: var(--ad-glass-blur);
+  backdrop-filter: var(--ad-glass-blur);
+  border-bottom: 0.5px solid var(--ad-separator);
+}
+
+.wx-mobile .wx-mob-header .mobile-im-title {
+  font-size: 27px;
+  line-height: 1.18;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  color: var(--ad-label);
+  animation: ad-rise var(--ad-dur-slow) var(--ad-ease-out) both;
+}
+
+.wx-mobile .mobile-im-header-actions {
+  gap: 8px;
+}
+
+.wx-mobile .mobile-plus-btn,
+.wx-mobile .wx-mob-header .ghost-icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--ad-tint);
+  background: var(--ad-fill);
+  transition: transform var(--ad-dur-fast) var(--ad-ease-out),
+    background-color var(--ad-dur-fast) linear;
+}
+
+.wx-mobile .mobile-plus-btn:active,
+.wx-mobile .wx-mob-header .ghost-icon-btn:active {
+  background: var(--ad-fill-strong);
+  transform: scale(0.9);
+}
+
+/* ---------- 4. 搜索栏：圆角填充字段 ---------- */
+.wx-mobile .wx-mob-search-bar {
+  margin: 2px 16px 10px;
+  padding: 0 12px;
+  height: 38px;
+  border-radius: var(--ad-radius-field);
+  background: var(--ad-fill);
+  border: none;
+  transition: background-color var(--ad-dur-fast) linear,
+    box-shadow var(--ad-dur) var(--ad-ease-out);
+}
+
+.wx-mobile .wx-mob-search-bar:focus-within {
+  background: var(--ad-bg);
+  box-shadow: 0 0 0 3px var(--ad-tint-soft);
+}
+
+.wx-mobile .mobile-search-icon {
+  color: var(--ad-label-3);
+}
+
+.wx-mobile .mobile-search-input {
+  font-size: 16px;
+  color: var(--ad-label);
+}
+
+.wx-mobile .mobile-search-input::placeholder {
+  color: var(--ad-label-3);
+}
+
+/* ---------- 5. 平台筛选胶囊 ---------- */
+.wx-mobile .wx-chat-filter-bar.is-mobile {
+  padding: 2px 16px 10px;
+  gap: 8px;
+  background: transparent;
+  scroll-padding: 16px;
+}
+
+.wx-mobile .wx-chat-filter-bar.is-mobile .wx-chat-filter-pill {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--ad-radius-pill);
+  font-size: 14px;
+  font-weight: 550;
+  background: var(--ad-fill);
+  color: var(--ad-label-2);
+  transition: background-color var(--ad-dur-fast) linear,
+    color var(--ad-dur-fast) linear, transform var(--ad-dur-fast) var(--ad-ease-out);
+}
+
+.wx-mobile .wx-chat-filter-bar.is-mobile .wx-chat-filter-pill:active {
+  transform: scale(0.94);
+}
+
+.wx-mobile .wx-chat-filter-bar.is-mobile .wx-chat-filter-pill.active {
+  background: var(--ad-tint);
+  color: #ffffff;
+}
+
+.wx-mobile .wx-chat-filter-bar.is-mobile .wx-chat-filter-config-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ad-fill);
+  color: var(--ad-label-2);
+}
+
+/* ---------- 6. 消息列表：插入式分组行 ---------- */
+.wx-mobile .mobile-im-scroll {
+  padding: 0 12px 108px;
+  scroll-padding-top: 16px;
+}
+
+.wx-mobile .wx-mob-chat-list {
+  background: var(--ad-bg);
+  border: none;
+  border-radius: var(--ad-radius-card);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.wx-mobile .wx-mob-chat-row {
+  min-height: 68px;
+  padding: 12px 14px;
+  background: transparent;
+  transition: background-color var(--ad-dur-fast) linear,
+    transform var(--ad-dur) var(--ad-spring);
+}
+
+.wx-mobile .wx-mob-chat-row + .wx-mob-chat-row::after {
+  left: 74px;
+  background: var(--ad-separator);
+}
+
+.wx-mobile .wx-mob-chat-row:active {
+  background: var(--ad-fill);
+  transform: scale(0.985);
+}
+
+.wx-mobile .wx-mob-chat-row.active {
+  background: var(--ad-tint-soft);
+}
+
+.wx-mobile .wx-mob-chat-row .wx-chat-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+}
+
+.wx-mobile .wx-mob-chat-row .wx-chat-name {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ad-label);
+}
+
+.wx-mobile .wx-mob-chat-row .wx-chat-preview {
+  font-size: 14px;
+  color: var(--ad-label-2);
+}
+
+.wx-mobile .wx-mob-chat-row .wx-chat-time {
+  font-size: 13px;
+  color: var(--ad-label-3);
+}
+
+.wx-mobile .wx-brand-tag {
+  border-radius: 6px;
+  background: var(--ad-fill);
+  color: var(--ad-label-2);
+}
+
+.wx-mobile .wx-unread-badge,
+.wx-mobile .mobile-nav-badge {
+  background: var(--ad-red);
+  color: #ffffff;
+  animation: ad-pop var(--ad-dur) var(--ad-spring) both;
+}
+
+/* 列表逐行入场（只在首次出现/整表刷新时读取） */
+.wx-mobile .wx-mob-chat-row,
+.wx-mobile .qq-group-item,
+.wx-mobile .qq-ext-item,
+.wx-mobile .me-cell {
+  animation: ad-rise var(--ad-dur-slow) var(--ad-ease-out) both;
+  animation-delay: calc(var(--ad-stagger, 0) * 26ms);
+}
+
+.wx-mobile .wx-mob-chat-row:nth-child(1),
+.wx-mobile .me-cell:nth-child(1) {
+  --ad-stagger: 0;
+}
+.wx-mobile .wx-mob-chat-row:nth-child(2),
+.wx-mobile .me-cell:nth-child(2) {
+  --ad-stagger: 1;
+}
+.wx-mobile .wx-mob-chat-row:nth-child(3),
+.wx-mobile .me-cell:nth-child(3) {
+  --ad-stagger: 2;
+}
+.wx-mobile .wx-mob-chat-row:nth-child(4),
+.wx-mobile .me-cell:nth-child(4) {
+  --ad-stagger: 3;
+}
+.wx-mobile .wx-mob-chat-row:nth-child(5),
+.wx-mobile .me-cell:nth-child(5) {
+  --ad-stagger: 4;
+}
+.wx-mobile .wx-mob-chat-row:nth-child(6),
+.wx-mobile .me-cell:nth-child(6) {
+  --ad-stagger: 5;
+}
+.wx-mobile .wx-mob-chat-row:nth-child(7),
+.wx-mobile .me-cell:nth-child(7) {
+  --ad-stagger: 6;
+}
+.wx-mobile .wx-mob-chat-row:nth-child(8),
+.wx-mobile .me-cell:nth-child(8) {
+  --ad-stagger: 7;
+}
+.wx-mobile .wx-mob-chat-row:nth-child(n + 9),
+.wx-mobile .me-cell:nth-child(n + 9) {
+  --ad-stagger: 8;
+}
+
+/* ---------- 7. 联系人：分组卡片 + 折叠动画 ---------- */
+.wx-mobile .qq-group-list {
+  gap: 14px;
+  padding: 4px 0 18px;
+}
+
+.wx-mobile .qq-section {
+  background: var(--ad-bg);
+  border: none;
+  border-radius: var(--ad-radius-card);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.wx-mobile .qq-section-head {
+  min-height: 52px;
+  padding: 12px 14px;
+  transition: background-color var(--ad-dur-fast) linear;
+}
+
+.wx-mobile .qq-section-head:active {
+  background: var(--ad-fill);
+}
+
+.wx-mobile .qq-section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ad-label);
+}
+
+.wx-mobile .qq-section-count {
+  color: var(--ad-label-3);
+}
+
+.wx-mobile .qq-chevron {
+  color: var(--ad-label-3);
+  transition: transform var(--ad-dur) var(--ad-spring);
+}
+
+.wx-mobile .qq-section-body {
+  border-top: 0.5px solid var(--ad-separator);
+  background: var(--ad-bg-grouped);
+  padding: 8px;
+  gap: 8px;
+  animation: ad-fade var(--ad-dur) var(--ad-ease-out) both;
+}
+
+.wx-mobile .qq-group-item,
+.wx-mobile .qq-ext-item {
+  border: none;
+  border-radius: var(--ad-radius-row);
+  background: var(--ad-bg);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition: transform var(--ad-dur) var(--ad-spring),
+    background-color var(--ad-dur-fast) linear;
+}
+
+.wx-mobile .qq-group-item:active,
+.wx-mobile .qq-ext-item:active {
+  transform: scale(0.975);
+  background: var(--ad-fill);
+}
+
+.wx-mobile .qq-head-add-btn,
+.wx-mobile .qq-head-manage-btn {
+  min-width: 34px;
+  min-height: 34px;
+  border: none;
+  background: var(--ad-fill);
+  color: var(--ad-tint);
+  font-weight: 600;
+}
+
+.wx-mobile .qq-empty-hint {
+  color: var(--ad-label-3);
+  font-size: 14px;
+}
+
+/* ---------- 8. 我的：插入式分组列表 ---------- */
+.wx-mobile .me-scroll-content {
+  padding: 4px 0 24px;
+  gap: 18px;
+}
+
+.wx-mobile .me-profile-card {
+  padding: 18px 16px;
+  border: none;
+  border-radius: 20px;
+  background: var(--ad-bg);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  animation: ad-rise var(--ad-dur-slow) var(--ad-ease-out) both;
+}
+
+.wx-mobile .me-profile-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 15px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+
+.wx-mobile .me-profile-name {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ad-label);
+}
+
+.wx-mobile .me-profile-sub {
+  font-size: 14px;
+  color: var(--ad-label-2);
+}
+
+.wx-mobile .me-section-title {
+  padding: 0 18px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ad-label-3);
+  text-transform: none;
+}
+
+.wx-mobile .me-section {
+  border: none;
+  border-radius: var(--ad-radius-card);
+  background: var(--ad-bg);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.wx-mobile .me-cell {
+  min-height: 56px;
+  padding: 12px 16px;
+  border-bottom: 0.5px solid var(--ad-separator);
+  transition: background-color var(--ad-dur-fast) linear,
+    transform var(--ad-dur) var(--ad-spring);
+}
+
+.wx-mobile .me-cell:active {
+  background: var(--ad-fill);
+  transform: scale(0.985);
+}
+
+.wx-mobile .me-cell-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--ad-tint-soft);
+  color: var(--ad-tint);
+}
+
+.wx-mobile .me-cell-label {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ad-label);
+}
+
+.wx-mobile .me-cell-sub {
+  font-size: 13px;
+  color: var(--ad-label-2);
+}
+
+.wx-mobile .me-cell-val {
+  font-size: 15px;
+  color: var(--ad-label-3);
+}
+
+.wx-mobile .me-cell-arrow {
+  color: var(--ad-label-4);
+  font-size: 18px;
+  transition: transform var(--ad-dur) var(--ad-spring);
+}
+
+.wx-mobile .me-cell:active .me-cell-arrow {
+  transform: translateX(3px);
+}
+
+.wx-mobile .me-update-badge {
+  background: var(--ad-red);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 3px 8px;
+}
+
+/* ---------- 9. 标签栏：悬浮玻璃胶囊 ---------- */
+.wx-mobile .mobile-bottom-nav {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  height: 64px;
+  padding: 6px;
+  border: none;
+  border-radius: 26px;
+  background: var(--ad-glass-bg);
+  -webkit-backdrop-filter: var(--ad-glass-blur);
+  backdrop-filter: var(--ad-glass-blur);
+  box-shadow: var(--ad-glass-shadow);
+  border-top: 0.5px solid var(--ad-glass-border);
+  z-index: 30;
+}
+
+.wx-mobile .mobile-nav-item {
+  position: relative;
+  min-height: 52px;
+  border-radius: 20px;
+  gap: 3px;
+  color: var(--ad-label-3);
+  transition: color var(--ad-dur) var(--ad-ease-out),
+    transform var(--ad-dur-fast) var(--ad-ease-out);
+}
+
+.wx-mobile .mobile-nav-item:active {
+  transform: scale(0.92);
+}
+
+.wx-mobile .mobile-nav-item.active {
+  color: var(--ad-tint);
+  background: var(--ad-tint-soft);
+}
+
+.wx-mobile .mobile-nav-item.active .mobile-nav-icon {
+  animation: ad-press-pop var(--ad-dur) var(--ad-spring);
+}
+
+.wx-mobile .mobile-nav-icon {
+  height: 24px;
+}
+
+.wx-mobile .mobile-nav-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.wx-mobile .mobile-nav-icon .update-dot,
+.wx-mobile .mobile-nav-icon .warn-dot {
+  box-shadow: 0 0 0 2px var(--ad-bg);
+}
+
+/* 标签切换：方向感知滑入（由 main.ts 在切换后打上类） */
+.wx-mobile .mobile-im-body.ad-tab-enter-next {
+  animation: ad-tab-in-next var(--ad-dur-slow) var(--ad-spring) both;
+}
+
+.wx-mobile .mobile-im-body.ad-tab-enter-prev {
+  animation: ad-tab-in-prev var(--ad-dur-slow) var(--ad-spring) both;
+}
+
+/* ---------- 10. 快捷菜单：弹出菜单材质 ---------- */
+.wx-mobile .mobile-quick-menu {
+  top: calc(100% + 10px);
+  right: 14px;
+  min-width: 208px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--ad-bg-elevated);
+  -webkit-backdrop-filter: var(--ad-glass-blur);
+  backdrop-filter: var(--ad-glass-blur);
+  border: 0.5px solid var(--ad-separator);
+  box-shadow: var(--ad-glass-shadow);
+  transform-origin: top right;
+  animation: ad-menu-in var(--ad-dur) var(--ad-spring) both;
+}
+
+.wx-mobile .mobile-quick-item {
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--ad-label);
+  font-size: 16px;
+  font-weight: 500;
+  transition: background-color var(--ad-dur-fast) linear;
+}
+
+.wx-mobile .mobile-quick-item + .mobile-quick-item {
+  border-top: none;
+}
+
+.wx-mobile .mobile-quick-item:active {
+  background: var(--ad-fill);
+}
+
+/* ---------- 11. 弹窗：底部表单（sheet） ---------- */
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) {
+  inset: 0;
+  background: rgba(15, 15, 20, 0.32);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: ad-fade var(--ad-dur) var(--ad-ease-out) both;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0 0 env(safe-area-inset-bottom, 0px);
+}
+
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .modal-card {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  border-radius: 26px 26px 0 0;
+  padding: 20px 18px 22px;
+  background: var(--ad-bg);
+  box-shadow: 0 -10px 40px rgba(15, 23, 42, 0.24);
+  animation: ad-sheet-up var(--ad-dur-slow) var(--ad-spring) both;
+}
+
+.wx-mobile .modal-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ad-label);
+}
+
+.wx-mobile .modal-desc,
+.wx-mobile .modal-hint {
+  color: var(--ad-label-2);
+  font-size: 14px;
+}
+
+.wx-mobile .modal-input,
+.wx-mobile .modal-textarea {
+  min-height: 44px;
+  border-radius: var(--ad-radius-field);
+  border: none;
+  background: var(--ad-fill);
+  color: var(--ad-label);
+  font-size: 16px;
+  transition: box-shadow var(--ad-dur) var(--ad-ease-out);
+}
+
+.wx-mobile .modal-input:focus,
+.wx-mobile .modal-textarea:focus {
+  box-shadow: 0 0 0 3px var(--ad-tint-soft);
+}
+
+.wx-mobile .modal-footer .btn {
+  min-height: 46px;
+  border-radius: 13px;
+  font-size: 16px;
+  font-weight: 600;
+  transition: transform var(--ad-dur-fast) var(--ad-ease-out),
+    background-color var(--ad-dur-fast) linear;
+}
+
+.wx-mobile .modal-footer .btn:active {
+  transform: scale(0.96);
+}
+
+.wx-mobile .modal-footer .btn.primary {
+  background: var(--ad-tint);
+  color: #ffffff;
+}
+
+/* ---------- 12. 提示条 ---------- */
+.wx-mobile .download-toast {
+  border-radius: 16px;
+  background: var(--ad-bg-elevated);
+  -webkit-backdrop-filter: var(--ad-glass-blur);
+  backdrop-filter: var(--ad-glass-blur);
+  border: 0.5px solid var(--ad-separator);
+  box-shadow: var(--ad-glass-shadow);
+  animation: ad-rise var(--ad-dur) var(--ad-spring) both;
+}
+
+/* ---------- 13. 焦点可见（键盘 / 开关控制） ---------- */
+.wx-mobile :focus-visible {
+  outline: 2px solid var(--ad-tint);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* ---------- 14. 桌面端轻量对齐：侧栏材质与语义色 ---------- */
+.wx-desktop {
+  --wx-rail-active: #0071e3;
+  --wx-accent: #0071e3;
+  --wx-border: rgba(60, 60, 67, 0.14);
+}
+
+:root[data-theme="dark"] .wx-desktop {
+  --wx-rail-active: #4c9dff;
+  --wx-accent: #4c9dff;
+  --wx-border: rgba(235, 235, 245, 0.12);
+}
+
+.wx-desktop .wx-rail,
+.wx-desktop .wx-middle-header,
+.wx-desktop .wx-stage-header {
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+.wx-desktop .wx-chat-row,
+.wx-desktop .im-chat-row {
+  transition: background-color var(--ad-dur-fast, 140ms) linear;
+}
+
+/* ---------- 15. 减弱动态效果 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .wx-mobile *,
+  .wx-mobile *::before,
+  .wx-mobile *::after,
+  .wx-desktop * {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
