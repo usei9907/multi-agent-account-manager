@@ -148,6 +148,17 @@
   }
 }
 
+@keyframes ad-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 @keyframes ad-sheet-up {
   from {
     opacity: 0;
@@ -707,31 +718,69 @@
   background: var(--ad-fill);
 }
 
-/* ---------- 11. 弹窗：底部表单（sheet） ---------- */
+/* ---------- 11. 弹窗：居中紧凑卡片 + 高斯模糊背景 ---------- */
+/* 所有弹出卡片共用 .inline-modal 这一层遮罩；整屏的直聊视图（direct-fullscreen-overlay）
+   是内容视图而不是卡片，排除在外。 */
 .wx-mobile .inline-modal:not(.direct-fullscreen-overlay) {
   inset: 0;
-  background: rgba(15, 15, 20, 0.32);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  padding: max(env(safe-area-inset-top, 0px), 20px) 18px max(env(safe-area-inset-bottom, 0px), 20px);
+  background: rgba(15, 15, 20, 0.42);
+  -webkit-backdrop-filter: saturate(180%) blur(22px);
+  backdrop-filter: saturate(180%) blur(22px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
   animation: ad-fade var(--ad-dur) var(--ad-ease-out) both;
-  align-items: stretch;
-  justify-content: flex-end;
-  padding: 0 0 env(safe-area-inset-bottom, 0px);
 }
 
 .wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .modal-card {
   width: 100%;
-  max-width: 560px;
-  margin: 0 auto;
-  border-radius: 26px 26px 0 0;
-  padding: 20px 18px 22px;
+  max-width: 430px;
+  max-height: min(72vh, 560px);
+  margin: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border: none;
+  border-radius: 24px;
+  padding: 18px 16px 14px;
   background: var(--ad-bg);
-  box-shadow: 0 -10px 40px rgba(15, 23, 42, 0.24);
-  animation: ad-sheet-up var(--ad-dur-slow) var(--ad-spring) both;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.28);
+  animation: ad-card-in var(--ad-dur-slow) var(--ad-spring) both;
+}
+
+/* 内容较长的卡片（设置 / 看板 / 群聊 / 同步等）同样收进同一尺寸，改为卡片内滚动 */
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .settings-modal-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .dashboard-modal-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .sync-modal-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .group-modal-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .group-knowledge-modal-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .note-editor-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .community-modal-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .sponsor-modal-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .filter-cfg-modal-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .media-preview-modal-card,
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .brain-modal-card {
+  width: 100%;
+  max-width: 430px;
+  height: auto;
+  max-height: min(72vh, 560px);
+  overflow-y: auto;
+}
+
+/* 底部按钮吸在卡片内，滚动时始终可见 */
+.wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .modal-card > .modal-footer {
+  position: sticky;
+  bottom: -14px;
+  margin: 4px -16px -14px;
+  padding: 10px 16px 14px;
+  background: var(--ad-bg);
+  border-top: 0.5px solid var(--ad-separator);
 }
 
 .wx-mobile .modal-title {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.015em;
   color: var(--ad-label);
@@ -740,12 +789,13 @@
 .wx-mobile .modal-desc,
 .wx-mobile .modal-hint {
   color: var(--ad-label-2);
-  font-size: 14px;
+  font-size: 13.5px;
+  line-height: 1.45;
 }
 
 .wx-mobile .modal-input,
 .wx-mobile .modal-textarea {
-  min-height: 44px;
+  min-height: 42px;
   border-radius: var(--ad-radius-field);
   border: none;
   background: var(--ad-fill);
@@ -760,8 +810,8 @@
 }
 
 .wx-mobile .modal-footer .btn {
-  min-height: 46px;
-  border-radius: 13px;
+  min-height: 44px;
+  border-radius: 12px;
   font-size: 16px;
   font-weight: 600;
   transition: transform var(--ad-dur-fast) var(--ad-ease-out),
@@ -815,6 +865,12 @@
   backdrop-filter: saturate(180%) blur(20px);
 }
 
+.wx-desktop > .inline-modal {
+  background: rgba(15, 23, 42, 0.38);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  backdrop-filter: saturate(180%) blur(18px);
+}
+
 .wx-desktop .wx-chat-row,
 .wx-desktop .im-chat-row {
   transition: background-color var(--ad-dur-fast, 140ms) linear;
@@ -831,4 +887,83 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* ---------- 16. 暗色模式对齐 ----------
+   原 styles.css 里的暗色规则（如 :root[data-theme="dark"] .modal-input）优先级高于
+   本层同类选择器，暗色下会退回旧配色。这里用同等或更高优先级把它们统一到本层的
+   暗色语义色上，保证深色模式与浅色模式是同一套设计。 */
+:root[data-theme="dark"] .wx-mobile .inline-modal:not(.direct-fullscreen-overlay) {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="dark"] .wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .modal-card {
+  background: #1c1c1e;
+  border: none;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme="dark"] .wx-mobile .inline-modal:not(.direct-fullscreen-overlay) .modal-card > .modal-footer {
+  background: #1c1c1e;
+  border-top-color: var(--ad-separator);
+}
+
+:root[data-theme="dark"] .wx-mobile .modal-input,
+:root[data-theme="dark"] .wx-mobile .modal-textarea {
+  background: var(--ad-fill);
+  border: none;
+  color: var(--ad-label);
+}
+
+:root[data-theme="dark"] .wx-mobile .modal-input:focus,
+:root[data-theme="dark"] .wx-mobile .modal-textarea:focus {
+  background: var(--ad-fill-strong);
+  box-shadow: 0 0 0 3px var(--ad-tint-soft);
+}
+
+:root[data-theme="dark"] .wx-mobile .modal-footer .btn:not(.primary):not(.danger):not(.danger-outline) {
+  background: var(--ad-fill);
+  border-color: transparent;
+  color: var(--ad-label);
+}
+
+:root[data-theme="dark"] .wx-mobile .modal-footer .btn:not(.primary):not(.danger):not(.danger-outline):hover {
+  background: var(--ad-fill-strong);
+}
+
+:root[data-theme="dark"] .wx-mobile .download-toast {
+  background: var(--ad-bg-elevated);
+  border-color: var(--ad-separator);
+  color: var(--ad-label);
+  box-shadow: var(--ad-glass-shadow);
+}
+
+:root[data-theme="dark"] .wx-mobile .download-toast-action {
+  background: var(--ad-fill);
+  color: var(--ad-tint);
+}
+
+:root[data-theme="dark"] .wx-mobile .mobile-quick-menu {
+  border-color: var(--ad-separator);
+  box-shadow: var(--ad-glass-shadow);
+}
+
+:root[data-theme="dark"] .wx-mobile .qq-head-add-btn,
+:root[data-theme="dark"] .wx-mobile .qq-head-manage-btn {
+  background: var(--ad-fill);
+  border: none;
+  color: var(--ad-tint);
+}
+
+:root[data-theme="dark"] .wx-mobile .wx-brand-tag,
+:root[data-theme="dark"] .wx-mobile .wx-brand-tag.web,
+:root[data-theme="dark"] .wx-mobile .wx-brand-tag.proto {
+  background: var(--ad-fill);
+  color: var(--ad-label-2);
+}
+
+:root[data-theme="dark"] .wx-mobile .ghost-icon-btn:not(.primary) {
+  background: var(--ad-fill);
+  border-color: transparent;
+  color: var(--ad-tint);
 }
