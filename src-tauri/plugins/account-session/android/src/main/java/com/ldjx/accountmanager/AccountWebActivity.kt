@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -54,6 +55,7 @@ import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.util.Locale
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
@@ -1236,7 +1238,7 @@ class AccountWebActivity : AppCompatActivity() {
                 val target = popupWebView ?: mainWebView
                 if (target != null) {
                     if (target.url.isNullOrBlank()) {
-                        currentSpec?.let { target.loadUrl(it.entryUrl) }
+                        currentSpec?.let { target.loadUrl(it.entryUrl, accountRequestHeaders(it)) }
                     } else {
                         target.reload()
                     }
@@ -1497,7 +1499,7 @@ class AccountWebActivity : AppCompatActivity() {
                 return
             }
 
-            (created.context as MutableContextWrapper).baseContext = this
+            (created.context as MutableContextWrapper).baseContext = accountBaseContext(spec)
             created.visibility = View.INVISIBLE
             created.isFocusable = false
             created.isFocusableInTouchMode = false
@@ -1699,7 +1701,7 @@ class AccountWebActivity : AppCompatActivity() {
             applyAndroidProxyIfNeeded(spec) {
                 if (isDestroyed || isFinishing || !ownsMainView(created, spec)) return@applyAndroidProxyIfNeeded
                 if (restoredUrl == null) {
-                    created.loadUrl(spec.entryUrl)
+                    created.loadUrl(spec.entryUrl, accountRequestHeaders(spec))
                 } else {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         created.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
@@ -2167,9 +2169,7 @@ class AccountWebActivity : AppCompatActivity() {
                 loadWithOverviewMode = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 val cleanUa = sanitizeAndroidUserAgent(userAgentString)
-                if (cleanUa != userAgentString) {
-                    userAgentString = cleanUa
-                }
+                userAgentString = spec.fingerprintUserAgent.ifBlank { cleanUa }
             }
             if (!isPopup && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 runCatching {
@@ -2210,6 +2210,21 @@ class AccountWebActivity : AppCompatActivity() {
         wv.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             handleDownloadRequest(wv, spec, url, userAgent, contentDisposition, mimeType, isPopup)
         })
+    }
+
+    private fun accountBaseContext(spec: AndroidAccountSessionSpec): android.content.Context {
+        val tag = spec.language?.trim().orEmpty()
+        if (tag.isEmpty()) return this
+        return runCatching {
+            val configuration = Configuration(resources.configuration)
+            configuration.setLocale(Locale.forLanguageTag(tag))
+            createConfigurationContext(configuration)
+        }.getOrElse { this }
+    }
+
+    private fun accountRequestHeaders(spec: AndroidAccountSessionSpec): Map<String, String> {
+        val language = spec.language?.trim().orEmpty()
+        return if (language.isEmpty()) emptyMap() else mapOf("Accept-Language" to language)
     }
 
     private fun handleWebPermissionRequest(request: PermissionRequest) {

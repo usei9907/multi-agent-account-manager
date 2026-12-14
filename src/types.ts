@@ -375,6 +375,8 @@ export interface AccountRecord {
   proxyPoolNodeId?: string | null;
   proxySessionNonce?: string | null;
   timezone: string | null;
+  language: string | null;
+  fingerprintSeed: string | null;
   avatarUrl: string | null;
   quotaText: string | null;
   quotaPercent: number | null;

@@ -79,6 +79,7 @@ async fn add_account(
   alias: String,
   proxy_url: Option<String>,
   timezone: Option<String>,
+  language: Option<String>,
   raw_cookies: Option<String>,
   proxy_pool_id: Option<String>,
   proxy_pool_node_id: Option<String>,
@@ -91,6 +92,7 @@ async fn add_account(
       &alias,
       proxy_url.as_deref(),
       timezone.as_deref(),
+      language.as_deref(),
       raw_cookies.as_deref(),
       proxy_pool_id.as_deref(),
       proxy_pool_node_id.as_deref(),
@@ -109,9 +111,11 @@ async fn rename_account(
   alias: String,
   proxy_url: Option<String>,
   timezone: Option<String>,
+  language: Option<String>,
   proxy_pool_id: Option<String>,
   proxy_pool_node_id: Option<String>,
   proxy_via_relay: Option<bool>,
+  randomize_fingerprint: Option<bool>,
 ) -> Result<ManagerSnapshot, String> {
   mgr
     .update_account_settings(
@@ -121,9 +125,11 @@ async fn rename_account(
       &alias,
       proxy_url.as_deref(),
       timezone.as_deref(),
+      language.as_deref(),
       proxy_pool_id.as_deref(),
       proxy_pool_node_id.as_deref(),
       proxy_via_relay,
+      randomize_fingerprint.unwrap_or(false),
     )
     .await
 }

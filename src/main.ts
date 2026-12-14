@@ -88,6 +88,8 @@ type AccountDraft = {
   proxyPoolIdDraft: string;
   proxyPoolNodeIdDraft: string;
   timezoneDraft: string;
+  languageDraft?: string;
+  randomizeFingerprint?: boolean;
   cookieDraft?: string;
   cookieImporting?: boolean;
   error?: string;
@@ -98,6 +100,14 @@ type AccountDraft = {
   confirmClear?: boolean;
   lightweightChat?: boolean;
 };
+
+const LANGUAGE_PRESETS: Array<{ label: string; value: string }> = [
+  { label: "跟随系统", value: "" }, { label: "简体中文（zh-CN）", value: "zh-CN" },
+  { label: "English（en-US）", value: "en-US" }, { label: "English UK（en-GB）", value: "en-GB" },
+  { label: "日本語（ja-JP）", value: "ja-JP" }, { label: "한국어（ko-KR）", value: "ko-KR" },
+  { label: "Deutsch（de-DE）", value: "de-DE" }, { label: "Français（fr-FR）", value: "fr-FR" },
+  { label: "Español（es-ES）", value: "es-ES" }, { label: "Português（pt-BR）", value: "pt-BR" },
+];
 
 const TIMEZONE_PRESETS: Array<{ label: string; value: string }> = [
   { label: "跟随系统", value: "" },
@@ -6751,8 +6761,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         ]
       : [];
     return `
-      <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
-        <div class="modal-card">
+      <div class="${modalOverlayClass()} account-liquid-overlay" role="dialog" aria-modal="true">
+        <div class="modal-card account-liquid-glass">
           <div class="modal-title">${title}</div>
           <input id="modal-alias-input" class="modal-input" maxlength="60" placeholder="${aliasPlaceholder}" aria-label="${tHtml("备注名称")}" value="${escapeHtml(modal.draft)}" ${saving ? "disabled" : ""} />
           ${supportsProxy ? `
@@ -6826,6 +6836,20 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   )
             }</div>
           ` : ""}
+          <label class="modal-desc" for="modal-language-select">${tHtml("浏览器语言（按账号独立）")}</label>
+          <select id="modal-language-select" class="modal-input" ${saving ? "disabled" : ""}>
+            ${accountModal.languageDraft && !LANGUAGE_PRESETS.some((item) => item.value === accountModal.languageDraft) ? `<option value="${escapeHtml(accountModal.languageDraft)}">${escapeHtml(accountModal.languageDraft)}</option>` : ""}
+            ${LANGUAGE_PRESETS.map((item) => `<option value="${escapeHtml(item.value)}" ${(accountModal.languageDraft ?? "") === item.value ? "selected" : ""}>${escapeHtml(t(item.label))}</option>`).join("")}
+          </select>
+          <div class="modal-hint">${tHtml("修改 navigator、Intl 与语言请求头；留空则保留系统语言。")}</div>
+          <label class="modal-desc">${tHtml("浏览器指纹")}</label>
+          <div class="modal-hint">${creating
+            ? tHtml("创建时自动生成固定身份：独立 UA、屏幕、硬件、Canvas、WebGL、Audio 与 WebRTC 主机候选保护。")
+            : tHtml("已启用固定独立身份，重启后保持一致。指纹 ID：{0}", escapeHtml((currentAcc?.fingerprintSeed || currentAcc?.uuid || "").slice(0, 13)))}</div>
+          ${!creating ? `<div class="preset-chips" style="margin-top:8px">
+            <button id="random-fingerprint-btn" class="mini-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("随机指纹")}</button>
+          </div>
+          <div class="modal-hint">${tHtml("随机化会更换整套设备身份并重新打开当前网页；Cookie、登录态、语言、时区和代理保持不变。")}</div>` : ""}
           <label class="modal-desc" for="modal-timezone-input">${tHtml("自定义时区（留空跟随系统）")}</label>
           <input id="modal-timezone-input" class="modal-input" maxlength="64" placeholder="${tHtml("IANA 时区（例如 America/New_York、Asia/Tokyo）")}" value="${escapeHtml(modal.timezoneDraft)}" autocomplete="off" spellcheck="false" ${saving ? "disabled" : ""} />
           <div class="preset-chips">
@@ -17563,6 +17587,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           proxyPoolIdDraft: acc.proxyPoolId ?? "",
           proxyPoolNodeIdDraft: acc.proxyPoolNodeId ?? "",
           timezoneDraft: acc.timezone ?? "",
+          languageDraft: acc.language ?? "",
           cookieDraft: "",
           lightweightChat: Boolean(acc.lightweightChat),
         });
@@ -19619,9 +19644,21 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       });
     });
 
+  document.querySelector<HTMLSelectElement>("#modal-language-select")?.addEventListener("change", (event) => {
+    if (modal.kind !== "add" && modal.kind !== "rename") return;
+    modal.languageDraft = (event.currentTarget as HTMLSelectElement).value;
+    if (modal.error) { modal.error = undefined; document.querySelector("#modal-error-box")?.remove(); }
+  });
+
   document.querySelector("#modal-cancel-btn")?.addEventListener("click", async () => {
     if (isModalCloseBlocked(modal)) return;
     await closeCurrentModal();
+  });
+
+  document.querySelector<HTMLButtonElement>("#random-fingerprint-btn")?.addEventListener("click", () => {
+    if (modal.kind !== "rename" || modal.saving) return;
+    modal.randomizeFingerprint = true;
+    document.querySelector<HTMLButtonElement>("#modal-confirm-btn")?.click();
   });
 
   document.querySelector("#modal-confirm-btn")?.addEventListener("click", async () => {
@@ -19636,6 +19673,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const proxyUrl =
         supportsProxy && !proxyPoolId ? currentModal.proxyDraft.trim() : undefined;
       const timezone = currentModal.timezoneDraft.trim();
+      const language = (currentModal.languageDraft ?? "").trim();
       currentModal.error = undefined;
       currentModal.saving = true;
       render();
@@ -19649,6 +19687,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
             alias,
             proxyUrl: proxyUrl ?? "",
             timezone,
+            language,
             rawCookies: rawCookies || undefined,
             proxyPoolId: proxyPoolId || undefined,
             proxyPoolNodeId: proxyPoolNodeId || undefined,
@@ -19660,6 +19699,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
             alias,
             proxyUrl: proxyUrl ?? "",
             timezone,
+            language,
+            randomizeFingerprint: currentModal.randomizeFingerprint === true,
             proxyPoolId: supportsProxy ? proxyPoolId ?? "" : undefined,
             proxyPoolNodeId: supportsProxy ? proxyPoolNodeId ?? "" : undefined,
             proxyViaRelay,
@@ -19679,6 +19720,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           });
         }
       } finally {
+        currentModal.randomizeFingerprint = false;
         currentModal.saving = false;
         if (modal === currentModal && !saved) {
           render();

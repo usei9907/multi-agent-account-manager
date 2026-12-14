@@ -20,7 +20,7 @@ import androidx.webkit.WebViewCompat
 internal object RecentAccountPages : ComponentCallbacks2 {
     private const val MAX_ACCOUNT_PAGES = 2
     private const val IDLE_TIMEOUT_MS = 120_000L
-    private data class Entry(val view: WebView, val expiresAt: Long)
+    private data class Entry(val view: WebView, val spec: AndroidAccountSessionSpec, val expiresAt: Long)
 
     private val pages = linkedMapOf<Pair<String, String>, Entry>()
     private val handler = Handler(Looper.getMainLooper())
@@ -62,10 +62,14 @@ internal object RecentAccountPages : ComponentCallbacks2 {
             return null
         }
         trim(MAX_ACCOUNT_PAGES)
-        val view = pages.remove(spec.providerId to spec.uuid)?.view
+        val entry = pages.remove(spec.providerId to spec.uuid)
+        val view = entry?.view
         trim(MAX_ACCOUNT_PAGES - 1)
-        if (view == null) return null
-        if (spec.isColdStart || !isReusable(view, spec)) {
+        if (view == null || entry == null) return null
+        val identityChanged = entry.spec.timezoneInitScript != spec.timezoneInitScript ||
+            entry.spec.fingerprintUserAgent != spec.fingerprintUserAgent ||
+            entry.spec.language != spec.language
+        if (spec.isColdStart || identityChanged || !isReusable(view, spec)) {
             view.destroy()
             return null
         }
@@ -91,7 +95,7 @@ internal object RecentAccountPages : ComponentCallbacks2 {
         context.baseContext = context.applicationContext
         val key = spec.providerId to spec.uuid
         pages.remove(key)?.view?.destroy()
-        pages[key] = Entry(view, SystemClock.elapsedRealtime() + IDLE_TIMEOUT_MS)
+        pages[key] = Entry(view, spec, SystemClock.elapsedRealtime() + IDLE_TIMEOUT_MS)
         trim(MAX_ACCOUNT_PAGES)
     }
 

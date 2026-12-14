@@ -8101,10 +8101,12 @@ impl SessionManager {
     raw_alias: &str,
     raw_proxy_url: Option<&str>,
     raw_timezone: Option<&str>,
+    raw_language: Option<&str>,
     raw_cookies: Option<&str>,
     raw_proxy_pool_id: Option<&str>,
     raw_proxy_pool_node_id: Option<&str>,
     proxy_via_relay: Option<bool>,
+    randomize_fingerprint: bool,
   ) -> Result<ManagerSnapshot, String> {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     let trimmed = raw_alias.trim();
@@ -8135,6 +8137,7 @@ impl SessionManager {
       && proxy_url.is_some()
       && proxy_via_relay.unwrap_or(false);
     let timezone = platform::parse_account_timezone(raw_timezone.unwrap_or_default())?;
+    let language = platform::parse_account_language(raw_language.unwrap_or_default())?;
     let mut proxy_raw = proxy_url.clone().unwrap_or_default();
 
     let cookie_raw_opt = raw_cookies
@@ -8206,6 +8209,8 @@ impl SessionManager {
         proxy_pool_node_id: clean_pool_node_id.clone(),
         proxy_session_nonce: None,
         timezone,
+        language,
+        fingerprint_seed: Some(Uuid::new_v4().hyphenated().to_string()),
         avatar_url: None,
         quota_text: None,
         quota_percent: None,
@@ -8447,6 +8452,7 @@ impl SessionManager {
     raw_alias: &str,
     raw_proxy_url: Option<&str>,
     raw_timezone: Option<&str>,
+    raw_language: Option<&str>,
     raw_proxy_pool_id: Option<&str>,
     raw_proxy_pool_node_id: Option<&str>,
     proxy_via_relay: Option<bool>,
@@ -8457,12 +8463,14 @@ impl SessionManager {
     if alias.is_empty()
       && raw_timezone.is_none()
       && raw_proxy_pool_id.is_none()
+      && !randomize_fingerprint
       && (raw_proxy_url.is_none() || !platform::SUPPORTS_ACCOUNT_PROXY)
     {
       return Err("账号别名不能为空".to_string());
     }
     let proxy_update = raw_proxy_url.map(platform::parse_account_proxy).transpose()?;
     let timezone_update = raw_timezone.map(platform::parse_account_timezone).transpose()?;
+    let language_update = raw_language.map(platform::parse_account_language).transpose()?;
 
     let mut locked = self.inner.lock().await;
     let spec = resolve_provider(&provider_id)
@@ -8528,13 +8536,28 @@ impl SessionManager {
     if let Some(tz) = timezone_update {
       updated.timezone = tz;
     }
+    if let Some(lang) = language_update {
+      updated.language = lang;
+    }
+    if randomize_fingerprint {
+      let previous_seed = updated.fingerprint_seed.clone();
+      let mut next_seed = Uuid::new_v4().hyphenated().to_string();
+      while Some(&next_seed) == previous_seed.as_ref() {
+        next_seed = Uuid::new_v4().hyphenated().to_string();
+      }
+      updated.fingerprint_seed = Some(next_seed);
+    }
     let proxy_changed = updated.proxy_url != locked.store.accounts[index].proxy_url
       || updated.proxy_via_relay != locked.store.accounts[index].proxy_via_relay
       || updated.proxy_pool_id != locked.store.accounts[index].proxy_pool_id
       || updated.proxy_pool_node_id != locked.store.accounts[index].proxy_pool_node_id;
     let timezone_changed = updated.timezone != locked.store.accounts[index].timezone;
-    if (proxy_changed || timezone_changed) && !locked.conflicts.is_empty() {
-      return Err("请先处理 UUID 归属冲突后再修改代理或时区".to_string());
+    let fingerprint_changed = updated.fingerprint_seed != locked.store.accounts[index].fingerprint_seed;
+    let identity_changed = timezone_changed
+      || updated.language != locked.store.accounts[index].language
+      || fingerprint_changed;
+    if (proxy_changed || identity_changed) && !locked.conflicts.is_empty() {
+      return Err("请先处理 UUID 归属冲突后再修改代理、语言、时区或指纹".to_string());
     }
     if updated == locked.store.accounts[index] {
       return Ok(Self::snapshot_from_locked(&locked));
@@ -8546,7 +8569,7 @@ impl SessionManager {
     }
 
     #[cfg(desktop)]
-    if proxy_changed || timezone_changed {
+    if proxy_changed || identity_changed {
       let key = AccountKey {
         provider_id: provider_id.clone(),
         uuid: uuid.clone(),
@@ -8571,6 +8594,17 @@ impl SessionManager {
           .await;
       } else {
         Self::apply_desktop_layout_locked(app, &locked);
+      }
+    }
+
+    #[cfg(mobile)]
+    if identity_changed {
+      let key = AccountKey { provider_id: provider_id.clone(), uuid: uuid.clone() };
+      let was_active = locked.active_slot.as_ref().is_some_and(|slot| slot.account_key == key);
+      let native_stage = Self::uses_native_direct_stage(&locked.store.accounts[index]);
+      if was_active && !native_stage {
+        drop(locked);
+        return self.switch_account_internal(app, key, false).await;
       }
     }
 
@@ -12438,6 +12472,8 @@ impl SessionManager {
         )
       });
 
+      let fingerprint_seed = account.fingerprint_seed.as_deref().unwrap_or(&account.uuid);
+      builder = builder.initialization_script(platform::build_account_fingerprint_init_js(fingerprint_seed, account.language.as_deref()));
       if let Some(ref tz) = timezone {
         builder = builder.initialization_script(platform::build_timezone_override_init_js(tz));
       }
@@ -12447,7 +12483,7 @@ impl SessionManager {
         let _ = &profile_dir;
         builder = builder
           .data_store_identifier(*parsed_uuid.as_bytes())
-          .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15");
+          .user_agent(platform::account_fingerprint_user_agent(fingerprint_seed));
       }
 
       #[cfg(not(target_os = "macos"))]
@@ -12545,8 +12581,11 @@ impl SessionManager {
           committed: false,
         });
       }
+      let fingerprint_seed = account.fingerprint_seed.as_deref().unwrap_or(&account.uuid);
       let timezone_init_script = Self::build_mobile_session_init_script(
         timezone.as_deref(),
+        account.language.as_deref(),
+        fingerprint_seed,
         self.auto_approve.load(Ordering::SeqCst),
       );
       let payload = crate::platform::mobile::OpenMobileAccountPayload {
@@ -12559,6 +12598,9 @@ impl SessionManager {
         allowed_hosts: spec.allowed_hosts,
         proxy_url: resolved_mobile_proxy,
         timezone,
+        language: account.language.clone(),
+        fingerprint_user_agent: platform::account_fingerprint_user_agent(fingerprint_seed),
+        fingerprint_platform: platform::account_fingerprint_platform(fingerprint_seed),
         timezone_init_script,
         switch_seq: expected_seq,
         view_instance_id,
@@ -23427,6 +23469,8 @@ impl SessionManager {
     profile_dir: &std::path::Path,
     proxy_url: Option<&Url>,
     timezone: Option<&str>,
+    language: Option<&str>,
+    fingerprint_seed: &str,
     webview_label: &str,
     view_instance_id: u64,
     allow_blank: Arc<AtomicBool>,
@@ -23558,12 +23602,15 @@ impl SessionManager {
         );
     }
 
+    let identity_js = platform::build_account_fingerprint_init_js(fingerprint_seed, language);
+    builder = builder.initialization_script(identity_js.clone());
     let timezone_js = timezone.map(platform::build_timezone_override_init_js);
     #[cfg(not(windows))]
     if let Some(ref tz_script) = timezone_js {
       builder = builder.initialization_script(tz_script);
     }
     let popup_timezone_js = timezone_js;
+    let popup_identity_js = identity_js;
 
     let mut builder = builder
     .on_navigation(move |url| {
@@ -23677,6 +23724,7 @@ impl SessionManager {
       let popup_app_dl = app_for_popup_dl.clone();
       let popup_pending_dl = Arc::clone(&pending_for_popup_dl);
       let popup_tz_js = popup_timezone_js.clone();
+      let popup_identity_js = popup_identity_js.clone();
 
       let popup_builder = tauri::WebviewWindowBuilder::new(
         &app_for_popup,
@@ -23689,6 +23737,7 @@ impl SessionManager {
         "__MAAM_AUTO_APPROVE_WATCHER__",
         WEBVIEW_AUTO_APPROVE_WATCHER_JS,
       ));
+      let popup_builder = popup_builder.initialization_script(popup_identity_js);
       let popup_builder = if let Some(ref tz_script) = popup_tz_js {
         popup_builder.initialization_script(tz_script)
       } else {
@@ -23833,7 +23882,7 @@ impl SessionManager {
       let _ = profile_dir;
       builder = builder
         .data_store_identifier(*parsed_uuid.as_bytes())
-        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15");
+        .user_agent(platform::account_fingerprint_user_agent(fingerprint_seed));
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -23907,7 +23956,7 @@ impl SessionManager {
     let retry_until = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
 
     loop {
-      let (proxy_url, timezone, provider_spec) = {
+      let (proxy_url, timezone, language, fingerprint_seed, provider_spec) = {
         let locked = self.inner.lock().await;
         if !Self::is_view_instance_valid(&locked, key, view_instance_id) {
           return Ok(());
@@ -23923,6 +23972,8 @@ impl SessionManager {
         (
           Self::resolve_account_effective_proxy(&locked.store, account)?,
           account.timezone.clone(),
+          account.language.clone(),
+          account.fingerprint_seed.clone().unwrap_or_else(|| account.uuid.clone()),
           spec,
         )
       };
@@ -23934,6 +23985,8 @@ impl SessionManager {
         profile_dir,
         proxy_url.as_ref(),
         timezone.as_deref(),
+        language.as_deref(),
+        &fingerprint_seed,
         webview_label,
         view_instance_id,
         Arc::new(AtomicBool::new(true)),
@@ -23993,7 +24046,7 @@ impl SessionManager {
     load_gen: &Arc<AtomicU64>,
   ) -> Result<(), String> {
     let _ = load_gen;
-    let (proxy_url, timezone, uuid, profile_dir, entry_url_str) = {
+    let (proxy_url, timezone, language, fingerprint_seed, uuid, profile_dir, entry_url_str) = {
       let mut locked = self.inner.lock().await;
       if !Self::is_view_instance_valid(&locked, key, view_instance_id) {
         drop(locked);
@@ -24011,17 +24064,21 @@ impl SessionManager {
         .ok_or_else(|| "账号不存在，已阻止加载".to_string())?;
       let proxy_url = Self::resolve_account_effective_proxy(&locked.store, account)?;
       let timezone = account.timezone.clone();
+      let language = account.language.clone();
+      let fingerprint_seed = account.fingerprint_seed.clone().unwrap_or_else(|| account.uuid.clone());
       let uuid = Uuid::parse_str(&key.uuid).map_err(|err| format!("非法 UUID: {err}"))?;
       let profile_dir = locked.app_data_dir.join("profiles").join(&key.uuid);
-      (proxy_url, timezone, uuid, profile_dir, pending_url.unwrap_or(spec.info.entry_url))
+      (proxy_url, timezone, language, fingerprint_seed, uuid, profile_dir, pending_url.unwrap_or(spec.info.entry_url))
     };
     let uses_proxy = proxy_url.is_some();
 
     platform::verify_desktop_profile_binding(webview, uuid, &profile_dir).await?;
     #[cfg(windows)]
     platform::configure_windows_timezone(webview, timezone.as_deref()).await?;
+    #[cfg(windows)]
+    platform::configure_windows_fingerprint(webview, &platform::account_fingerprint_user_agent(&fingerprint_seed), language.as_deref(), &platform::account_fingerprint_platform(&fingerprint_seed)).await?;
     #[cfg(not(windows))]
-    let _ = timezone;
+    let _ = (timezone, language, fingerprint_seed);
     #[cfg(target_os = "macos")]
     platform::configure_desktop_proxy(webview, proxy_url).await?;
     #[cfg(target_os = "macos")]
@@ -24870,14 +24927,20 @@ impl SessionManager {
   }
 
   #[cfg(mobile)]
-  fn build_mobile_session_init_script(timezone: Option<&str>, auto_approve: bool) -> Option<String> {
+  fn build_mobile_session_init_script(
+    timezone: Option<&str>,
+    language: Option<&str>,
+    fingerprint_seed: &str,
+    auto_approve: bool,
+  ) -> Option<String> {
     let flag = if auto_approve { "true" } else { "false" };
     let approve_js = format!(
       "(() => {{\n  if (window !== window.top) return;\n  window.__maamAutoApprove = {flag};\n{WEBVIEW_AUTO_APPROVE_WATCHER_JS}\n  if (window.__maamAutoApprove === true && typeof window.__maamScanAutoApprove === 'function') {{\n    window.__maamScanAutoApprove();\n  }}\n}})();"
     );
+    let fingerprint_js = platform::build_account_fingerprint_init_js(fingerprint_seed, language);
     match timezone.map(platform::build_timezone_override_init_js) {
-      Some(tz_js) if !tz_js.trim().is_empty() => Some(format!("{tz_js}\n{approve_js}")),
-      _ => Some(approve_js),
+      Some(tz_js) if !tz_js.trim().is_empty() => Some(format!("{fingerprint_js}\n{tz_js}\n{approve_js}")),
+      _ => Some(format!("{fingerprint_js}\n{approve_js}")),
     }
   }
 
@@ -24949,8 +25012,11 @@ impl SessionManager {
       (spec, target_entry_url, resolved_mobile_proxy)
     };
 
+    let fingerprint_seed = account.fingerprint_seed.as_deref().unwrap_or(&account.uuid);
     let timezone_init_script = Self::build_mobile_session_init_script(
       account.timezone.as_deref(),
+      account.language.as_deref(),
+      fingerprint_seed,
       self.auto_approve.load(Ordering::SeqCst),
     );
     let payload = crate::platform::mobile::OpenMobileAccountPayload {
@@ -24963,6 +25029,9 @@ impl SessionManager {
       allowed_hosts: spec.allowed_hosts,
       proxy_url: resolved_mobile_proxy,
       timezone: account.timezone.clone(),
+      language: account.language.clone(),
+      fingerprint_user_agent: platform::account_fingerprint_user_agent(fingerprint_seed),
+      fingerprint_platform: platform::account_fingerprint_platform(fingerprint_seed),
       timezone_init_script,
       switch_seq: expected_seq,
       view_instance_id,
@@ -36280,6 +36349,8 @@ mod tests {
       proxy_pool_node_id: None,
       proxy_session_nonce: None,
       timezone: None,
+      language: None,
+      fingerprint_seed: None,
       avatar_url: None,
       quota_text: None,
       quota_percent: None,

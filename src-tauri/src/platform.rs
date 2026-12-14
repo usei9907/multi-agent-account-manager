@@ -75,6 +75,193 @@ pub fn open_external_browser(url: &str) -> Result<(), String> {
 
 pub const SUPPORTS_ACCOUNT_PROXY: bool = true;
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountScreenFingerprint {
+  width: u32,
+  height: u32,
+  avail_width: u32,
+  avail_height: u32,
+  color_depth: u8,
+  pixel_ratio: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountWebglFingerprint {
+  vendor: String,
+  renderer: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountFingerprintConfig {
+  seed: String,
+  user_agent: String,
+  app_version: String,
+  platform: String,
+  vendor: String,
+  language: Option<String>,
+  hardware_concurrency: u8,
+  device_memory: Option<u8>,
+  max_touch_points: u8,
+  screen: AccountScreenFingerprint,
+  webgl: AccountWebglFingerprint,
+  user_agent_data: Option<serde_json::Value>,
+}
+
+fn fingerprint_hash(seed: &str, domain: &str) -> [u8; 32] {
+  use sha2::{Digest, Sha256};
+  let mut hasher = Sha256::new();
+  hasher.update(seed.as_bytes());
+  hasher.update([0]);
+  hasher.update(domain.as_bytes());
+  hasher.finalize().into()
+}
+
+fn fingerprint_index(seed: &str, domain: &str, len: usize) -> usize {
+  if len <= 1 { return 0; }
+  let digest = fingerprint_hash(seed, domain);
+  u32::from_le_bytes([digest[0], digest[1], digest[2], digest[3]]) as usize % len
+}
+
+fn fingerprint_pick<'a, T>(seed: &str, domain: &str, values: &'a [T]) -> &'a T {
+  &values[fingerprint_index(seed, domain, values.len())]
+}
+
+fn account_fingerprint_config(seed: &str, language: Option<&str>) -> AccountFingerprintConfig {
+  let chrome = fingerprint_pick(seed, "chrome-version", &[
+    ("131.0.6778.200", "131"), ("132.0.6834.163", "132"),
+    ("133.0.6943.137", "133"), ("134.0.6998.108", "134"),
+  ]);
+  let chrome_full = chrome.0;
+  let chrome_major = chrome.1;
+  let desktop_screens = [
+    (1920, 1080, 1840, 1.0), (1536, 864, 1456, 1.25),
+    (1366, 768, 1286, 1.0), (2560, 1440, 2480, 1.0), (1440, 900, 1360, 1.0),
+  ];
+  let chrome_data = |mobile: bool, platform: &str, model: &str, platform_version: String| {
+    Some(serde_json::json!({
+      "brands": [
+        {"brand": "Not/A)Brand", "version": "8"},
+        {"brand": "Chromium", "version": chrome_major},
+        {"brand": "Google Chrome", "version": chrome_major}
+      ],
+      "mobile": mobile,
+      "platform": platform,
+      "highEntropy": {
+        "architecture": if mobile { "arm" } else { "x86" },
+        "bitness": "64", "model": model, "platformVersion": platform_version,
+        "uaFullVersion": chrome_full,
+        "fullVersionList": [
+          {"brand": "Not/A)Brand", "version": "8.0.0.0"},
+          {"brand": "Chromium", "version": chrome_full},
+          {"brand": "Google Chrome", "version": chrome_full}
+        ],
+        "wow64": false
+      }
+    }))
+  };
+  let (user_agent, platform, vendor, hardware_concurrency, device_memory, max_touch_points, screen, webgl, user_agent_data) =
+    match current_platform_name() {
+      "android" => {
+        let device = fingerprint_pick(seed, "android-device", &[
+          ("Pixel 7", "13", 412, 915, 2.625, "Google Inc. (Qualcomm)", "ANGLE (Qualcomm, Adreno (TM) 730, OpenGL ES 3.2 Chromium)"),
+          ("Pixel 7 Pro", "14", 412, 892, 2.625, "Google Inc. (Qualcomm)", "ANGLE (Qualcomm, Adreno (TM) 730, OpenGL ES 3.2 Chromium)"),
+          ("Pixel 8", "14", 412, 915, 2.625, "Google Inc. (ARM)", "ANGLE (ARM, Mali-G715, OpenGL ES 3.2 Chromium)"),
+          ("Pixel 8 Pro", "15", 448, 998, 2.625, "Google Inc. (ARM)", "ANGLE (ARM, Mali-G715, OpenGL ES 3.2 Chromium)"),
+          ("SM-S918B", "14", 360, 780, 3.0, "Google Inc. (Qualcomm)", "ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2 Chromium)"),
+          ("SM-S928B", "15", 384, 832, 3.0, "Google Inc. (Qualcomm)", "ANGLE (Qualcomm, Adreno (TM) 750, OpenGL ES 3.2 Chromium)"),
+        ]);
+        (
+          format!("Mozilla/5.0 (Linux; Android {}; {}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{} Mobile Safari/537.36", device.1, device.0, chrome_full),
+          "Linux armv81".to_string(), "Google Inc.".to_string(), 8, Some(8), 5,
+          AccountScreenFingerprint { width: device.2, height: device.3, avail_width: device.2, avail_height: device.3, color_depth: 24, pixel_ratio: device.4 },
+          AccountWebglFingerprint { vendor: device.5.to_string(), renderer: device.6.to_string() },
+          chrome_data(true, "Android", device.0, format!("{}.0.0", device.1)),
+        )
+      }
+      "ios" => {
+        let device = fingerprint_pick(seed, "ios-device", &[
+          ("17.5", 390, 844, 3.0), ("17.6", 393, 852, 3.0),
+          ("18.0", 402, 874, 3.0), ("18.1", 430, 932, 3.0),
+        ]);
+        (
+          format!("Mozilla/5.0 (iPhone; CPU iPhone OS {} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/{} Mobile/15E148 Safari/604.1", device.0.replace('.', "_"), device.0),
+          "iPhone".to_string(), "Apple Computer, Inc.".to_string(), 6, None, 5,
+          AccountScreenFingerprint { width: device.1, height: device.2, avail_width: device.1, avail_height: device.2, color_depth: 24, pixel_ratio: device.3 },
+          AccountWebglFingerprint { vendor: "Apple GPU".to_string(), renderer: "Apple GPU".to_string() }, None,
+        )
+      }
+      "macos" => {
+        let version = fingerprint_pick(seed, "safari-version", &["17.5", "17.6", "18.0"]);
+        let size = fingerprint_pick(seed, "mac-screen", &desktop_screens);
+        let renderer = fingerprint_pick(seed, "mac-gpu", &["Apple M1", "Apple M2", "Apple M3"]);
+        (
+          format!("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/{} Safari/605.1.15", version),
+          "MacIntel".to_string(), "Apple Computer, Inc.".to_string(), 8, Some(8), 0,
+          AccountScreenFingerprint { width: size.0, height: size.1, avail_width: size.0, avail_height: size.1.saturating_sub(25), color_depth: 24, pixel_ratio: 2.0 },
+          AccountWebglFingerprint { vendor: "Google Inc. (Apple)".to_string(), renderer: format!("ANGLE (Apple, ANGLE Metal Renderer: {}, Unspecified Version)", renderer) }, None,
+        )
+      }
+      "windows" => {
+        let size = fingerprint_pick(seed, "windows-screen", &desktop_screens);
+        let gpu = fingerprint_pick(seed, "windows-gpu", &[
+          "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "ANGLE (AMD, AMD Radeon RX 6600 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        ]);
+        (
+          format!("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{} Safari/537.36", chrome_full),
+          "Win32".to_string(), "Google Inc.".to_string(), *fingerprint_pick(seed, "windows-cpu", &[8u8, 12, 16]), Some(8), 0,
+          AccountScreenFingerprint { width: size.0, height: size.1, avail_width: size.0, avail_height: size.2, color_depth: 24, pixel_ratio: size.3 },
+          AccountWebglFingerprint { vendor: "Google Inc.".to_string(), renderer: gpu.to_string() },
+          chrome_data(false, "Windows", "", "15.0.0".to_string()),
+        )
+      }
+      _ => {
+        let size = fingerprint_pick(seed, "linux-screen", &desktop_screens);
+        (
+          format!("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{} Safari/537.36", chrome_full),
+          "Linux x86_64".to_string(), "Google Inc.".to_string(), *fingerprint_pick(seed, "linux-cpu", &[8u8, 12, 16]), Some(8), 0,
+          AccountScreenFingerprint { width: size.0, height: size.1, avail_width: size.0, avail_height: size.2, color_depth: 24, pixel_ratio: size.3 },
+          AccountWebglFingerprint { vendor: "Google Inc. (Mesa)".to_string(), renderer: "ANGLE (Mesa, llvmpipe (LLVM 17.0.6, 256 bits), OpenGL 4.5)".to_string() }, None,
+        )
+      }
+    };
+  let app_version = user_agent.strip_prefix("Mozilla/").unwrap_or(&user_agent).to_string();
+  AccountFingerprintConfig {
+    seed: seed.to_string(), user_agent, app_version, platform, vendor,
+    language: language.map(ToString::to_string), hardware_concurrency, device_memory,
+    max_touch_points, screen, webgl, user_agent_data,
+  }
+}
+
+pub fn account_fingerprint_user_agent(seed: &str) -> String {
+  account_fingerprint_config(seed, None).user_agent
+}
+
+pub fn account_fingerprint_platform(seed: &str) -> String {
+  account_fingerprint_config(seed, None).platform
+}
+
+pub fn build_account_fingerprint_init_js(seed: &str, language: Option<&str>) -> String {
+  let config = account_fingerprint_config(seed, language);
+  let config_json = serde_json::to_string(&config).unwrap_or_else(|_| "{}".to_string());
+  include_str!("account_fingerprint.js").replace("__MAAM_FINGERPRINT_CONFIG__", &config_json)
+}
+
+pub fn parse_account_language(raw: &str) -> Result<Option<String>, String> {
+  let trimmed = raw.trim();
+  if trimmed.is_empty() { return Ok(None); }
+  let valid = trimmed.len() <= 35
+    && trimmed.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
+    && trimmed.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    && !trimmed.ends_with('-') && !trimmed.contains("--");
+  if !valid { return Err("语言格式无效，请使用 BCP 47 语言标签（例如 zh-CN、en-US、ja-JP）".to_string()); }
+  Ok(Some(trimmed.to_string()))
+}
+
 pub fn parse_account_timezone(raw: &str) -> Result<Option<String>, String> {
   let trimmed = raw.trim();
   if trimmed.is_empty() {
@@ -1276,6 +1463,49 @@ pub async fn configure_windows_timezone(
     Ok(Ok(res)) => res,
     Ok(Err(_)) => Err("Windows WebView2 时区设置回调中断".to_string()),
     Err(_) => Err("Windows WebView2 时区设置超时".to_string()),
+  }
+}
+
+#[cfg(windows)]
+pub async fn configure_windows_fingerprint(
+  webview: &tauri::Webview,
+  user_agent: &str,
+  language: Option<&str>,
+  platform: &str,
+) -> Result<(), String> {
+  let mut params = serde_json::json!({"userAgent": user_agent, "platform": platform});
+  if let Some(lang) = language.map(str::trim).filter(|s| !s.is_empty()) {
+    params["acceptLanguage"] = serde_json::Value::String(lang.to_string());
+  }
+  let params_json = params.to_string();
+  let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
+  let tx_slot = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
+  webview.with_webview(move |platform_wv| unsafe {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows::core::{HSTRING, PCWSTR};
+    let core = match platform_wv.controller().CoreWebView2() {
+      Ok(core) => core,
+      Err(e) => {
+        if let Some(sender) = tx_slot.lock().unwrap().take() { let _ = sender.send(Err(format!("获取 CoreWebView2 失败: {e}"))); }
+        return;
+      }
+    };
+    let method_w = HSTRING::from("Network.setUserAgentOverride");
+    let params_w = HSTRING::from(params_json);
+    let tx_cb = std::sync::Arc::clone(&tx_slot);
+    let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |err_code, _res_json| {
+      let outcome = if err_code.is_ok() { Ok(()) } else { Err(format!("设置 WebView2 账号指纹失败: {err_code:?}")) };
+      if let Some(sender) = tx_cb.lock().unwrap().take() { let _ = sender.send(outcome); }
+      Ok(())
+    }));
+    if let Err(e) = core.CallDevToolsProtocolMethod(PCWSTR(method_w.as_ptr()), PCWSTR(params_w.as_ptr()), &handler) {
+      if let Some(sender) = tx_slot.lock().unwrap().take() { let _ = sender.send(Err(format!("调用 WebView2 指纹接口失败: {e}"))); }
+    }
+  }).map_err(|e| format!("访问 Windows WebView2 失败: {e}"))?;
+  match tokio::time::timeout(std::time::Duration::from_secs(3), rx).await {
+    Ok(Ok(res)) => res,
+    Ok(Err(_)) => Err("Windows WebView2 指纹设置回调中断".to_string()),
+    Err(_) => Err("Windows WebView2 指纹设置超时".to_string()),
   }
 }
 

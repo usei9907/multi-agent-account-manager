@@ -96,6 +96,9 @@ class OpenSessionArgs {
     var allowedHosts: Array<String> = emptyArray()
     var proxyUrl: String? = null
     var timezone: String? = null
+    var language: String? = null
+    var fingerprintUserAgent: String = ""
+    var fingerprintPlatform: String = ""
     var timezoneInitScript: String? = null
     var switchSeq: Long = 0L
     var viewInstanceId: Long = 0L
@@ -300,6 +303,9 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                         entryUrl = args.entryUrl,
                         allowedHosts = args.allowedHosts.toList(),
                         timezone = args.timezone,
+                        language = args.language,
+                        fingerprintUserAgent = args.fingerprintUserAgent,
+                        fingerprintPlatform = args.fingerprintPlatform,
                         timezoneInitScript = args.timezoneInitScript,
                         proxyUrl = args.proxyUrl,
                         switchSeq = args.switchSeq,

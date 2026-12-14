@@ -746,6 +746,10 @@ pub struct AccountRecord {
   #[serde(default)]
   pub timezone: Option<String>,
   #[serde(default)]
+  pub language: Option<String>,
+  #[serde(default)]
+  pub fingerprint_seed: Option<String>,
+  #[serde(default)]
   pub avatar_url: Option<String>,
   #[serde(default)]
   pub quota_text: Option<String>,
@@ -1614,6 +1618,10 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(ToString::to_string);
+      let language = item_obj.get("language").and_then(|v| v.as_str())
+        .map(str::trim).filter(|s| !s.is_empty()).map(ToString::to_string);
+      let fingerprint_seed = item_obj.get("fingerprintSeed").or_else(|| item_obj.get("fingerprint_seed"))
+        .and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(ToString::to_string);
       let auth_updated_at_ms = item_obj
         .get("authUpdatedAtMs")
         .or_else(|| item_obj.get("auth_updated_at_ms"))
@@ -1632,6 +1640,8 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
         proxy_pool_node_id,
         proxy_session_nonce,
         timezone,
+        language,
+        fingerprint_seed,
         avatar_url,
         quota_text,
         quota_percent,
