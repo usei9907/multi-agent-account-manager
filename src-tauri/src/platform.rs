@@ -1,3 +1,4 @@
+use serde::Serialize;
 #[cfg(desktop)]
 use std::path::Path;
 #[cfg(desktop)]
